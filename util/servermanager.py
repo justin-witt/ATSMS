@@ -7,6 +7,7 @@ Last Modified: January 16, 2024
 """
 
 import os, random, string, subprocess, shutil
+from uuid import uuid4
 
 # Classes
 class Server:
@@ -262,6 +263,9 @@ def get_logs(id : str, limit : int = 50) -> list[str]:
                 return lines
     except FileNotFoundError:
         return []
+    except (OSError, UnicodeError) as exc:
+        print(f"Could not read {target}: {exc}")
+        return []
 
 def get_running_servers() -> list:
     """
@@ -314,11 +318,26 @@ def __atsm_launch_log(id : str) -> None:
     Returns:
         None
     """
+    target = log_path(id)
     try:
-        with open(os.path.join(__data_path, __LOG_FOLDER, id, "server.txt"), 'a') as f:
-            f.write("[atsm] ATSMS launched\n")
+        if os.path.isfile(target) and not os.path.islink(target):
+            try:
+                # Use the same decoding as get_logs without loading the entire log.
+                with open(target, 'r') as log:
+                    while log.read(65536):
+                        pass
+            except (OSError, UnicodeError) as exc:
+                backup = f"{target}.old.{uuid4().hex}"
+                os.rename(target, backup)
+                print(f"Preserved unreadable log as {backup}: {exc}")
+
+        with open(target, 'a') as log:
+            log.write("[atsm] ATSMS launched\n")
     except FileNotFoundError:
+        # New servers may not have a log directory yet.
         pass
+    except OSError as exc:
+        print(f"Could not prepare {target}: {exc}")
 
 #added in v0.1.1
 def shutdown():
